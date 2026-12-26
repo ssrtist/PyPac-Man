@@ -78,32 +78,46 @@ class GameView @JvmOverloads constructor(
     private val viewportRect = RectF()
     private val splashRect = RectF()
     private val ghostPath = Path()
+    private val bezelPath = Path()
 
-    // Non-distracting outer midnight-navy vignette + faint blueprint grid
+    // Pronounced yet non-distracting outer midnight-navy vignette + retro blueprint grid
     private val outerVignettePaint = Paint().apply {
         style = Paint.Style.FILL
     }
 
     private val outerGridPaint = Paint().apply {
-        color = Color.argb(20, 173, 216, 230) // ~8% opacity low-contrast grid
+        color = Color.argb(46, 173, 216, 230) // ~18% opacity blueprint minor grid
         style = Paint.Style.STROKE
-        strokeWidth = max(1f, resources.displayMetrics.density * 0.75f)
+        strokeWidth = max(1f, resources.displayMetrics.density * 0.9f)
+    }
+
+    private val outerMajorGridPaint = Paint().apply {
+        color = Color.argb(78, 135, 206, 235) // ~30% opacity blueprint major grid
+        style = Paint.Style.STROKE
+        strokeWidth = max(1.25f, resources.displayMetrics.density * 1.2f)
+    }
+
+    private val outerGridDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(95, 135, 206, 235)
+        style = Paint.Style.FILL
     }
 
     private val bezelGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(48, 126, 200, 227)
+        color = Color.argb(56, 126, 200, 227)
         style = Paint.Style.STROKE
         strokeWidth = 6f * resources.displayMetrics.density
+        strokeCap = Paint.Cap.BUTT
     }
 
     private val bezelBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(200, 135, 206, 235)
+        color = Color.argb(215, 135, 206, 235)
         style = Paint.Style.STROKE
         strokeWidth = 2f * resources.displayMetrics.density
+        strokeCap = Paint.Cap.BUTT
     }
 
     private val cornerTickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(120, 135, 206, 235)
+        color = Color.argb(150, 135, 206, 235)
         style = Paint.Style.STROKE
         strokeWidth = 1.5f * resources.displayMetrics.density
         strokeCap = Paint.Cap.SQUARE
@@ -250,13 +264,13 @@ class GameView @JvmOverloads constructor(
             outerVignettePaint.shader = RadialGradient(
                 w / 2f,
                 h / 2f,
-                max(w, h) * 0.72f,
+                max(w, h) * 0.75f,
                 intArrayOf(
-                    Color.rgb(9, 15, 32),
-                    Color.rgb(5, 9, 20),
-                    Color.rgb(2, 4, 10)
+                    Color.rgb(20, 34, 68),
+                    Color.rgb(12, 22, 48),
+                    Color.rgb(6, 11, 26)
                 ),
-                floatArrayOf(0f, 0.58f, 1f),
+                floatArrayOf(0f, 0.56f, 1f),
                 Shader.TileMode.CLAMP
             )
         }
@@ -266,7 +280,7 @@ class GameView @JvmOverloads constructor(
         super.onDraw(canvas)
         frameCounter++
 
-        // 1. Subtle non-distracting outer background (midnight radial vignette + faint blueprint grid)
+        // 1. Pronounced yet non-distracting outer background (midnight vignette + blueprint grid)
         drawOuterBackground(canvas)
 
         val game = engine ?: return
@@ -307,22 +321,41 @@ class GameView @JvmOverloads constructor(
     private fun drawOuterBackground(canvas: Canvas) {
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), outerVignettePaint)
 
-        // Ultra-faint blueprint grid centered on screen
-        val step = 36f * resources.displayMetrics.density
+        // Centered blueprint grid with minor lines and subtle major lines every 4 cells
+        val step = 32f * resources.displayMetrics.density
         val cx = width / 2f
         val cy = height / 2f
-        val startX = cx - (kotlin.math.ceil(cx / step) * step)
-        val startY = cy - (kotlin.math.ceil(cy / step) * step)
+        val halfCols = kotlin.math.ceil(cx / step).toInt()
+        val halfRows = kotlin.math.ceil(cy / step).toInt()
 
-        var x = startX
-        while (x <= width) {
-            canvas.drawLine(x, 0f, x, height.toFloat(), outerGridPaint)
-            x += step
+        for (col in -halfCols..halfCols) {
+            val x = cx + col * step
+            if (x in 0f..width.toFloat()) {
+                val paint = if (col % 4 == 0) outerMajorGridPaint else outerGridPaint
+                canvas.drawLine(x, 0f, x, height.toFloat(), paint)
+            }
         }
-        var y = startY
-        while (y <= height) {
-            canvas.drawLine(0f, y, width.toFloat(), y, outerGridPaint)
-            y += step
+        for (row in -halfRows..halfRows) {
+            val y = cy + row * step
+            if (y in 0f..height.toFloat()) {
+                val paint = if (row % 4 == 0) outerMajorGridPaint else outerGridPaint
+                canvas.drawLine(0f, y, width.toFloat(), y, paint)
+            }
+        }
+
+        // Subtle intersection dots on major grid crossings
+        val dotR = 1.6f * resources.displayMetrics.density
+        for (col in -halfCols..halfCols) {
+            if (col % 4 != 0) continue
+            val x = cx + col * step
+            if (x !in 0f..width.toFloat()) continue
+            for (row in -halfRows..halfRows) {
+                if (row % 4 != 0) continue
+                val y = cy + row * step
+                if (y in 0f..height.toFloat()) {
+                    canvas.drawCircle(x, y, dotR, outerGridDotPaint)
+                }
+            }
         }
     }
 
@@ -358,10 +391,47 @@ class GameView @JvmOverloads constructor(
         drawOverlay(canvas, game)
         canvas.restore()
 
-        // Subtle glowing light-blue arcade bezel + corner bracket accents
-        canvas.drawRoundRect(viewportRect, cornerRadius, cornerRadius, bezelGlowPaint)
-        canvas.drawRoundRect(viewportRect, cornerRadius, cornerRadius, bezelBorderPaint)
+        // Glowing light-blue arcade bezel with open left/right gaps for the Row 6 side portals
+        val portalTopY = offsetY + 6f * ATOM * scale
+        val portalBottomY = offsetY + 7f * ATOM * scale
+        buildOpenPortalBezelPath(viewportRect, cornerRadius, portalTopY, portalBottomY)
+        canvas.drawPath(bezelPath, bezelGlowPaint)
+        canvas.drawPath(bezelPath, bezelBorderPaint)
         drawCornerBrackets(canvas, viewportRect)
+    }
+
+    private fun buildOpenPortalBezelPath(
+        rect: RectF,
+        cr: Float,
+        portalTopY: Float,
+        portalBottomY: Float
+    ) {
+        val l = rect.left
+        val t = rect.top
+        val r = rect.right
+        val b = rect.bottom
+        val d = cr * 2f
+
+        bezelPath.reset()
+        // Upper U-arch: left portal top -> top-left corner -> top edge -> top-right corner -> right portal top
+        bezelPath.moveTo(l, portalTopY)
+        bezelPath.lineTo(l, t + cr)
+        arcRect.set(l, t, l + d, t + d)
+        bezelPath.arcTo(arcRect, 180f, 90f, false)
+        bezelPath.lineTo(r - cr, t)
+        arcRect.set(r - d, t, r, t + d)
+        bezelPath.arcTo(arcRect, 270f, 90f, false)
+        bezelPath.lineTo(r, portalTopY)
+
+        // Lower U-arch: right portal bottom -> bottom-right corner -> bottom edge -> bottom-left corner -> left portal bottom
+        bezelPath.moveTo(r, portalBottomY)
+        bezelPath.lineTo(r, b - cr)
+        arcRect.set(r - d, b - d, r, b)
+        bezelPath.arcTo(arcRect, 0f, 90f, false)
+        bezelPath.lineTo(l + cr, b)
+        arcRect.set(l, b - d, l + d, b)
+        bezelPath.arcTo(arcRect, 90f, 90f, false)
+        bezelPath.lineTo(l, portalBottomY)
     }
 
     private fun drawCornerBrackets(canvas: Canvas, rect: RectF) {
