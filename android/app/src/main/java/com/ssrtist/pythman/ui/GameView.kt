@@ -7,12 +7,15 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import com.ssrtist.pythman.engine.Direction
 import com.ssrtist.pythman.engine.GameConstants.ATOM
 import com.ssrtist.pythman.engine.GameConstants.BEAN_SIZE
+import com.ssrtist.pythman.engine.GameConstants.MAX_LEVEL
 import com.ssrtist.pythman.engine.GameConstants.SCREEN_HEIGHT
 import com.ssrtist.pythman.engine.GameConstants.SCREEN_WIDTH
 import com.ssrtist.pythman.engine.GameConstants.UNIT1
@@ -22,13 +25,14 @@ import com.ssrtist.pythman.engine.GameState
 import com.ssrtist.pythman.engine.GhostState
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Resolution-independent Canvas renderer for Pyth-Man.
- * Scales the classic 1024x768 4:3 board uniformly onto any screen size and
- * handles swipe gestures & overlay tap confirmation.
+ * Version 1 (Vanilla Pristine) Canvas renderer for PC-Boy.
+ * Centers the classic 1024x768 4:3 playfield with a solid low-contrast outer background,
+ * original outline sprites, instant swipe steering, and double-tap pause/unpause.
  */
 class GameView @JvmOverloads constructor(
     context: Context,
@@ -38,18 +42,36 @@ class GameView @JvmOverloads constructor(
     var engine: GameEngine? = null
     var onSwipeDirection: ((Direction) -> Unit)? = null
     var onTapOverlay: (() -> Unit)? = null
+    var onDoubleTapPauseToggle: (() -> Unit)? = null
 
     private var frameCounter: Long = 0
 
-    // Touch tracking for swipe detection
+    // Touch tracking for instant swipe detection + double-tap pause/unpause
     private var touchStartX = 0f
     private var touchStartY = 0f
+    private var downOriginX = 0f
+    private var downOriginY = 0f
     private var swipeConsumed = false
+    private var lastTapUpTimeMs = 0L
+    private var lastTapUpX = 0f
+    private var lastTapUpY = 0f
+
     private val swipeThresholdPx = 28f * resources.displayMetrics.density
+    private val touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private val doubleTapSlopPx = ViewConfiguration.get(context).scaledDoubleTapSlop.toFloat()
+    private val doubleTapTimeoutMs = 300L
 
     // Reusable drawing primitives
     private val arcRect = RectF()
     private val ghostPath = Path()
+
+    // Solid, low-contrast, non-distracting background outside the centered 4:3 playfield
+    private val outerBackgroundColor = Color.rgb(11, 16, 30)
+
+    private val playfieldBgPaint = Paint().apply {
+        color = Color.BLACK
+        style = Paint.Style.FILL
+    }
 
     private val wallPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.rgb(173, 216, 230) // classic lightblue
@@ -164,7 +186,8 @@ class GameView @JvmOverloads constructor(
         super.onDraw(canvas)
         frameCounter++
 
-        canvas.drawColor(Color.BLACK)
+        // Solid low-contrast background outside the centered 4:3 game area
+        canvas.drawColor(outerBackgroundColor)
         val game = engine ?: return
 
         val scale = min(width / SCREEN_WIDTH.toFloat(), height / SCREEN_HEIGHT.toFloat())
@@ -174,6 +197,9 @@ class GameView @JvmOverloads constructor(
         canvas.save()
         canvas.translate(offsetX, offsetY)
         canvas.scale(scale, scale)
+
+        // Pure black playfield strictly within the centered 1024x768 game area
+        canvas.drawRect(0f, 0f, SCREEN_WIDTH.toFloat(), SCREEN_HEIGHT.toFloat(), playfieldBgPaint)
 
         drawHud(canvas, game)
         drawMaze(canvas, game)
@@ -191,11 +217,11 @@ class GameView @JvmOverloads constructor(
 
     private fun drawHud(canvas: Canvas, game: GameEngine) {
         hudYellowPaint.textAlign = Paint.Align.LEFT
-        canvas.drawText("PYTH-MAN", 32f, 44f, hudYellowPaint)
+        canvas.drawText("PC-BOY", 32f, 44f, hudYellowPaint)
 
         hudCyanPaint.textAlign = Paint.Align.CENTER
         canvas.drawText(
-            "LVL ${game.level}/${com.ssrtist.pythman.engine.GameConstants.MAX_LEVEL}   HI ${game.highScore}",
+            "LVL ${game.level}/$MAX_LEVEL   HI ${game.highScore}",
             SCREEN_WIDTH / 2f,
             42f,
             hudCyanPaint
@@ -209,21 +235,18 @@ class GameView @JvmOverloads constructor(
         val maze = game.maze
         val atomF = ATOM.toFloat()
 
-        // Horizontal walls
         for (edge in maze.horizontalWalls) {
             val x1 = edge.col * atomF
             val y = edge.row * atomF
             canvas.drawLine(x1, y, x1 + atomF, y, wallPaint)
         }
 
-        // Vertical walls
         for (edge in maze.verticalWalls) {
             val x = (edge.col + 1) * atomF
             val y1 = edge.row * atomF
             canvas.drawLine(x, y1, x, y1 + atomF, wallPaint)
         }
 
-        // Cleared boxes
         for (box in maze.boxes) {
             val l = box.sl * atomF
             val r = box.sr * atomF
@@ -233,7 +256,6 @@ class GameView @JvmOverloads constructor(
             canvas.drawRect(l, t, r, b, wallPaint)
         }
 
-        // Green ghost-house door
         val door = maze.doorEdge
         canvas.drawLine(
             door.col * atomF,
@@ -260,7 +282,6 @@ class GameView @JvmOverloads constructor(
 
     private fun drawEntities(canvas: Canvas, game: GameEngine) {
         if (game.state == GameState.DYING) {
-            // Replicates Dying(): spin through 4 directions and 5 mouth poses
             val dirIdx = (game.dyingTick / 10).coerceIn(0, 3)
             val pose = ((game.dyingTick % 10) / 2 + 1).coerceIn(1, 5)
             drawPacMan(
@@ -303,7 +324,6 @@ class GameView @JvmOverloads constructor(
         pose: Int,
         radius: Float
     ) {
-        // Mouth half-angle narrows as pose goes 1 -> 5 (matching makepac's 45° -> 0°)
         val mouthHalfDeg = ((5 - pose.coerceIn(1, 5)) * 9f).coerceAtLeast(3f)
         val facingDeg = when (dir) {
             Direction.RIGHT -> 0f
@@ -318,7 +338,6 @@ class GameView @JvmOverloads constructor(
         canvas.drawArc(arcRect, startAngle, sweepAngle, true, pacFillPaint)
         canvas.drawArc(arcRect, startAngle, sweepAngle, false, pacStrokePaint)
 
-        // Draw crisp mouth lines from center to arc endpoints (matching original BGI style)
         val a1Rad = Math.toRadians(startAngle.toDouble())
         val a2Rad = Math.toRadians((startAngle + sweepAngle).toDouble())
         canvas.drawLine(
@@ -342,11 +361,8 @@ class GameView @JvmOverloads constructor(
 
         ghostPath.reset()
         arcRect.set(cx - u, cy - u, cx + u, cy + u)
-        // Top semicircle dome
         ghostPath.arcTo(arcRect, 180f, 180f, true)
-        // Right side down
         ghostPath.lineTo(cx + u, cy + u)
-        // Classic jagged skirt matching drawenemy()
         val stepX = (2f * u) / 5f
         val notchY = cy + u - (2f * u) / 6f
         ghostPath.lineTo(cx + u - stepX, notchY)
@@ -359,7 +375,6 @@ class GameView @JvmOverloads constructor(
         canvas.drawPath(ghostPath, fillPaint)
         canvas.drawPath(ghostPath, strokePaint)
 
-        // Two circular eyes
         val eyeR = u / 3.2f
         canvas.drawCircle(cx - u / 2.2f, cy - u * 0.08f, eyeR, strokePaint)
         canvas.drawCircle(cx + u / 2.2f, cy - u * 0.08f, eyeR, strokePaint)
@@ -380,16 +395,15 @@ class GameView @JvmOverloads constructor(
             GameState.TITLE -> {
                 canvas.drawRect(0f, 0f, SCREEN_WIDTH.toFloat(), SCREEN_HEIGHT.toFloat(), overlayScrimPaint)
                 drawCard(canvas, 140f, 120f, SCREEN_WIDTH - 140f, SCREEN_HEIGHT - 120f)
-                canvas.drawText("PYTH-MAN", cx, 240f, titlePaint)
-                canvas.drawText("Version 2.0  •  By ssrtist", cx, 305f, subtitlePaint)
+                canvas.drawText("PC-BOY", cx, 240f, titlePaint)
+                canvas.drawText("Version 1.0  •  By ssrtist", cx, 305f, subtitlePaint)
                 canvas.drawText("Copyright SillyMelon Inc. 1992-2025", cx, 348f, subtitlePaint)
 
-                // Draw sample icons in the title card
                 drawPacMan(canvas, cx - 90f, 425f, Direction.RIGHT, 2, 26f)
                 drawGhost(canvas, cx + 10f, 425f, isFlee = false)
                 drawGhost(canvas, cx + 90f, 425f, isFlee = true)
 
-                canvas.drawText("Swipe anywhere or use the D-Pad", cx, 515f, subtitlePaint)
+                canvas.drawText("Swipe to move  •  Double-tap to pause", cx, 515f, subtitlePaint)
                 if (game.highScore > 0) {
                     canvas.drawText("HIGH SCORE: ${game.highScore}", cx, 560f, hudYellowPaint.apply {
                         textAlign = Paint.Align.CENTER
@@ -409,9 +423,9 @@ class GameView @JvmOverloads constructor(
 
             GameState.PAUSED -> {
                 canvas.drawRect(0f, 0f, SCREEN_WIDTH.toFloat(), SCREEN_HEIGHT.toFloat(), overlayScrimPaint)
-                drawCard(canvas, cx - 250f, 270f, cx + 250f, 470f)
+                drawCard(canvas, cx - 265f, 270f, cx + 265f, 470f)
                 canvas.drawText("PAUSED", cx, 355f, titlePaint)
-                canvas.drawText("Tap to Resume", cx, 425f, bodyPaint)
+                canvas.drawText("Double-tap to Resume", cx, 425f, bodyPaint)
             }
 
             GameState.LEVEL_CLEARED -> {
@@ -452,12 +466,23 @@ class GameView @JvmOverloads constructor(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val game = engine ?: return super.onTouchEvent(event)
+        val isModalOverlay = game.state == GameState.TITLE ||
+            game.state == GameState.LEVEL_CLEARED ||
+            game.state == GameState.GAME_OVER ||
+            game.state == GameState.VICTORY
+        val canDoubleTapToggle = game.state == GameState.PLAYING ||
+            game.state == GameState.READY ||
+            game.state == GameState.PAUSED
+
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 touchStartX = event.x
                 touchStartY = event.y
+                downOriginX = event.x
+                downOriginY = event.y
                 swipeConsumed = false
-                if (game.state != GameState.PLAYING && game.state != GameState.DYING && game.state != GameState.READY) {
+                if (isModalOverlay) {
+                    lastTapUpTimeMs = 0L
                     onTapOverlay?.invoke()
                     swipeConsumed = true
                 }
@@ -475,19 +500,38 @@ class GameView @JvmOverloads constructor(
                             if (dy > 0) Direction.DOWN else Direction.UP
                         }
                         onSwipeDirection?.invoke(dir)
-                        // Re-anchor origin so continuous dragging lets players steer smoothly
                         touchStartX = event.x
                         touchStartY = event.y
                         swipeConsumed = true
+                        lastTapUpTimeMs = 0L
                     }
                 }
                 return true
             }
 
             MotionEvent.ACTION_UP -> {
-                if (!swipeConsumed && game.state != GameState.PLAYING && game.state != GameState.DYING && game.state != GameState.READY) {
-                    onTapOverlay?.invoke()
+                if (!swipeConsumed && canDoubleTapToggle) {
+                    val moveDist = hypot(event.x - downOriginX, event.y - downOriginY)
+                    if (moveDist <= touchSlopPx) {
+                        val now = SystemClock.uptimeMillis()
+                        val tapDist = hypot(event.x - lastTapUpX, event.y - lastTapUpY)
+                        if (now - lastTapUpTimeMs <= doubleTapTimeoutMs && tapDist <= doubleTapSlopPx) {
+                            lastTapUpTimeMs = 0L
+                            onDoubleTapPauseToggle?.invoke()
+                        } else {
+                            lastTapUpTimeMs = now
+                            lastTapUpX = event.x
+                            lastTapUpY = event.y
+                        }
+                    } else {
+                        lastTapUpTimeMs = 0L
+                    }
                 }
+                return true
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
+                lastTapUpTimeMs = 0L
                 return true
             }
         }

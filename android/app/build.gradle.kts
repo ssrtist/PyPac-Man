@@ -1,6 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+}
+
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.inputStream().use { load(it) }
+    }
 }
 
 android {
@@ -8,13 +17,33 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.ssrtist.pythman"
+        applicationId = "com.ssrtist.pcboy"
         minSdk = 24
         targetSdk = 35
         versionCode = 1
-        versionName = "2.0"
+        versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        create("release") {
+            val storePath = System.getenv("PCBOY_KEYSTORE_FILE")
+                ?: keystoreProps.getProperty("storeFile")
+            val storePass = System.getenv("PCBOY_KEYSTORE_PASSWORD")
+                ?: keystoreProps.getProperty("storePassword")
+            val alias = System.getenv("PCBOY_KEY_ALIAS")
+                ?: keystoreProps.getProperty("keyAlias")
+            val keyPass = System.getenv("PCBOY_KEY_PASSWORD")
+                ?: keystoreProps.getProperty("keyPassword")
+
+            if (!storePath.isNullOrBlank() && file(storePath).exists()) {
+                storeFile = file(storePath)
+                storePassword = storePass
+                keyAlias = alias
+                keyPassword = keyPass
+            }
+        }
     }
 
     buildTypes {
@@ -24,6 +53,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            val relSigning = signingConfigs.getByName("release")
+            signingConfig = if (relSigning.storeFile != null) {
+                relSigning
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 

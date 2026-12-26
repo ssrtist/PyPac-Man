@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "PythMan"
+rootProject.name = "PCBoy"
 include(":app")

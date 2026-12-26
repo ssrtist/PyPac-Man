@@ -19,16 +19,9 @@ class HighScoreStore(context: Context) {
             prefs.edit().putBoolean(KEY_SOUND_ENABLED, value).apply()
         }
 
-    var dpadVisible: Boolean
-        get() = prefs.getBoolean(KEY_DPAD_VISIBLE, true)
-        set(value) {
-            prefs.edit().putBoolean(KEY_DPAD_VISIBLE, value).apply()
-        }
-
     companion object {
-        private const val PREFS_NAME = "pyth_man_prefs"
+        private const val PREFS_NAME = "pc_boy_prefs"
         private const val KEY_HIGH_SCORE = "high_score"
         private const val KEY_SOUND_ENABLED = "sound_enabled"
-        private const val KEY_DPAD_VISIBLE = "dpad_visible"
     }
 }

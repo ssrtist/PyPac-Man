@@ -19,15 +19,15 @@ $ cd pyth-man
 $ python pyth-man
 ```
 
-## Android Port
+## Android Port (PC-Boy)
 
-A native Android (Kotlin) port lives in the `android/` directory.
+A native Android (Kotlin) port named **PC-Boy** (after the original 1992 Pascal game) lives in the `android/` directory.
 
-### Features
-- Faithfully reproduces both classic mazes (`4` levels), ghost AI (`FOLLOW`, `AROUND`, `FLEE`, `DEAD`), scoring, lives, and all retro vector graphics and MP3 audio effects.
-- Resolution-independent scaling for both **Portrait** and **Landscape** screens.
-- **Swipe gestures**, a toggleable translucent **on-screen D-pad**, and hardware keyboard/D-pad support.
-- Persistent high scores (`SharedPreferences`), pause/resume lifecycle handling, and fixes for the original case-sensitive audio paths and Level 2 maze bounds.
+### Features (Version 1.0 — Vanilla Pristine)
+- Faithfully reproduces both classic mazes (`4` levels), ghost AI (`FOLLOW`, `AROUND`, `FLEE`, `DEAD`), scoring, lives, original outline sprites, and all MP3 audio effects.
+- Centered `4:3` playfield in both **Landscape** and **Portrait** with a solid low-contrast background filling the outer margins.
+- Intuitive **swipe-anywhere** steering, **double-tap to pause/unpause**, floating `SFX` mute toggle, and hardware keyboard/D-pad support.
+- Persistent high scores (`SharedPreferences`) and clean Android lifecycle handling.
 
 ### Build & Install
 
@@ -35,12 +35,13 @@ Requires JDK 17+ and Android SDK (API 35):
 
 ```bash
 cd android
-./gradlew testDebugUnitTest assembleDebug
+./gradlew testDebugUnitTest assembleRelease
 ```
 
-Install the generated debug APK on a connected device or emulator:
+Install the generated APK on a connected device or emulator:
 
 ```bash
-adb install app/build/outputs/apk/debug/app-debug.apk
+adb install app/build/outputs/apk/release/app-release.apk
 ```
+
 
