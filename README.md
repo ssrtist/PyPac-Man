@@ -23,11 +23,14 @@ $ python pyth-man
 
 A native Android (Kotlin) port named **PC-Boy** (after the original 1992 Pascal game) lives in the `android/` directory.
 
-### Features (Version 1.0 — Vanilla Pristine)
-- Faithfully reproduces both classic mazes (`4` levels), ghost AI (`FOLLOW`, `AROUND`, `FLEE`, `DEAD`), scoring, lives, original outline sprites, and all MP3 audio effects.
-- Centered `4:3` playfield in both **Landscape** and **Portrait** with a solid low-contrast background filling the outer margins.
-- Intuitive **swipe-anywhere** steering, **double-tap to pause/unpause**, floating `SFX` mute toggle, and hardware keyboard/D-pad support.
-- Persistent high scores (`SharedPreferences`) and clean Android lifecycle handling.
+### Features (Version 2.0)
+- Faithfully preserves 100% of the original mazes (`4` levels), ghost AI (`FOLLOW`, `AROUND`, `FLEE`, `DEAD`), scoring, lives, and MP3 audio effects.
+- Brief retro launch splash screen with game credits and segmented loading bar.
+- Strictly centered `4:3` playfield framed by a subtle, non-distracting midnight-navy blueprint grid and thin arcade bezel.
+- Solid-filled yellow **PC-Boy** and solid-filled red/green ghosts with directional eyes (matching the original 1992 Pascal `FLOODFILL`).
+- Swipe-anywhere steering, **double-tap to pause/unpause**, floating `SFX` toggle, persistent high scores, and hardware keyboard/D-pad support.
+
+> The cleaned-up vanilla outline edition (**Version 1.0**) is preserved for nostalgic reference on branch `v1-vanilla` and tag `v1.0-android`.
 
 ### Build & Install
 
@@ -35,13 +38,13 @@ Requires JDK 17+ and Android SDK (API 35):
 
 ```bash
 cd android
-./gradlew testDebugUnitTest assembleRelease
+./gradlew testDebugUnitTest assembleDebug
 ```
 
 Install the generated APK on a connected device or emulator:
 
 ```bash
-adb install app/build/outputs/apk/release/app-release.apk
+adb install app/build/outputs/apk/debug/app-debug.apk
 ```
 
 
