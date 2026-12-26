@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pyth-Man</string>
+    <string name="sound_on">SFX ON</string>
+    <string name="sound_off">SFX OFF</string>
+    <string name="dpad_on">D-PAD ON</string>
+    <string name="dpad_off">D-PAD OFF</string>
+    <string name="pause">PAUSE</string>
+    <string name="resume">RESUME</string>
+</resources>
