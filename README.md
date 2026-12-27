@@ -32,19 +32,23 @@ A native Android (Kotlin) port named **PC-Boy** (after the original 1992 Pascal 
 
 > The cleaned-up vanilla outline edition (**Version 1.0**) is preserved for nostalgic reference on branch `v1-vanilla` and tag `v1.0-android`.
 
-### Build & Install
+### Download Prebuilt APKs
+- **Version 2.0 (Latest):** [`dist/PC-Boy-v2.0-android.apk`](https://github.com/ssrtist/PyPac-Man/raw/v2.0-android/dist/PC-Boy-v2.0-android.apk)
+- **Version 1.0 (Vanilla Pristine):** [`dist/PC-Boy-v1.0-android.apk`](https://github.com/ssrtist/PyPac-Man/raw/v1.0-android/dist/PC-Boy-v1.0-android.apk)
+
+### Build & Install from Source
 
 Requires JDK 17+ and Android SDK (API 35):
 
 ```bash
 cd android
-./gradlew testDebugUnitTest assembleDebug
+./gradlew testDebugUnitTest assembleRelease
 ```
 
 Install the generated APK on a connected device or emulator:
 
 ```bash
-adb install app/build/outputs/apk/debug/app-debug.apk
+adb install app/build/outputs/apk/release/app-release.apk
 ```
 
 
